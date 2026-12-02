@@ -1,0 +1,48 @@
+name: Sync MGU CN Catalog
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/sync.yml']
+  workflow_dispatch:
+  schedule:
+    - cron: '0 0,12 * * *'
+permissions:
+  contents: write
+concurrency:
+  group: catalog-sync
+  cancel-in-progress: false
+env:
+  GH_TOKEN: ${{ github.token }}
+  UPSTREAM: JackieZ123430/MGU-CN-XIAOBAI
+  RELEASE_TAG: catalog
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Fetch and validate catalog
+        run: |
+          set -euo pipefail
+          mkdir -p dist previous
+          BASE="https://raw.githubusercontent.com/${UPSTREAM}/refs/heads/main/"
+          curl -fsSL --retry 5 --retry-all-errors --connect-timeout 15 --max-time 120 "${BASE}catalog.json" -o upstream.json
+          jq -e '.schema == 2 and (.components | type == "array") and (.components | length > 0)' upstream.json >/dev/null
+          jq --arg base "$BASE" '
+            .components |= map(
+              if (.icon | type) == "string" then
+                if (.icon | test("^https?://")) then . else .icon = ($base + .icon) end
+              else . end
+            )
+          ' upstream.json > dist/catalog.json
+      - name: Publish changed catalog
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            if gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern catalog.json --dir previous && cmp -s dist/catalog.json previous/catalog.json; then
+              echo "Catalog unchanged."
+              exit 0
+            fi
+            gh release upload "$RELEASE_TAG" dist/catalog.json --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$RELEASE_TAG" dist/catalog.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "MGU CN Catalog" --notes "Unofficial catalog mirror of https://github.com/${UPSTREAM}. Original authorship and artifact checksums preserved." --latest
+          fi
