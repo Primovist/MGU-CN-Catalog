@@ -32,6 +32,10 @@ jobs:
               if (.icon | type) == "string" then
                 if (.icon | test("^https?://")) then . else .icon = ($base + .icon) end
               else . end
+              | if (.id == "flash8523_bmw_weather" or .id == "ram_mic_calibration")
+                   and (((.artifact.url // "") | tostring | startswith("packages/"))) then
+                  .artifact.url = ($base + .artifact.url)
+                else . end
             )
           ' upstream.json > dist/catalog.json
       - name: Remove contact-only entries
