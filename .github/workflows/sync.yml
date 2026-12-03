@@ -34,6 +34,12 @@ jobs:
               else . end
             )
           ' upstream.json > dist/catalog.json
+      - name: Remove contact-only entries
+        run: |
+          set -euo pipefail
+          jq '.components |= map(select(.id != "wechat_contact" and .id != "douyin_contact"))' dist/catalog.json > dist/catalog.tmp
+          jq -e '(.components | length > 0) and all(.components[]; .id != "wechat_contact" and .id != "douyin_contact")' dist/catalog.tmp >/dev/null
+          mv dist/catalog.tmp dist/catalog.json
       - name: Publish changed catalog
         run: |
           set -euo pipefail
